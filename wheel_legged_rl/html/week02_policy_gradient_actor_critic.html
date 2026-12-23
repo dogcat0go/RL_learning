@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>策略梯度与 Actor-Critic</title>
+<meta name="claude:search" content="强化学习入门第 2 周中文讲义，讲解随机高斯策略、策略梯度定理、REINFORCE、baseline、advantage、Actor-Critic 和 GAE，并对照 rsl_rl 代码与 legged_gym 的默认参数。包含一个在双积分器上比较三种梯度估计噪声、并用 Actor-Critic 训练出接近 Riccati 最优增益的 Python 练习，以及带答案的自测题。白底学术插图风格，红蓝两色。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&family=Noto+Serif+SC:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaef);--mute:light-dark(#555b66,#a3a9b5);--line:light-dark(#dfe2e8,#2a2f39);--soft:light-dark(#f5f6f8,#171b22);--c:light-dark(#c1121f,#ff6670);--p:light-dark(#0b4f8a,#6cb2ee);--cs:light-dark(#fbe9ea,#3a1519);--ps:light-dark(#e6f0f8,#12283d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.75 Literata,"Noto Serif SC","Songti SC",serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.w{max-width:1240px;margin:0 auto}.t{max-width:760px}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.08;margin:0 0 14px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.2;margin:0 0 18px;font-weight:700}
+h3{font-size:19px;margin:28px 0 8px}
+p{margin:0 0 14px}a{color:var(--p)}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86em}
+p code,li code,td code{background:var(--soft);padding:1px 5px;border-radius:4px}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding-block:4px}
+.note{border-left:3px solid var(--p);background:var(--ps);padding:12px 16px;margin:18px 0;border-radius:0 6px 6px 0}
+.warn{border-left-color:var(--c);background:var(--cs)}
+.alt{background:var(--soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:6.5em!important;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{border-bottom:1px solid var(--line)}
+.kick{color:var(--mute);font-size:15px;margin-bottom:10px}
+.lead{font-size:19px;max-width:860px}
+.fig{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;margin-top:30px;align-items:center}
+.bars{display:grid;gap:16px}
+.bar .lab{display:flex;justify-content:space-between;gap:10px;font-size:15px;margin-bottom:5px}
+.bar .lab b{font-weight:600}
+.tr{background:var(--soft);border-radius:4px;height:30px;overflow:hidden}
+.fl{height:100%;background:var(--p)}
+.bar.hl .fl{background:var(--c)}
+.bar .sub{font-size:13px;color:var(--mute);margin-top:4px}
+.cap{color:var(--mute);font-size:14px}
+.key{background:var(--cs);border-radius:10px;padding:20px 22px}
+.key .big{font-size:44px;font-weight:700;line-height:1.05;color:var(--c)}
+@media(max-width:760px){.fig{grid-template-columns:1fr}}
+nav.scroll{display:flex;gap:6px;white-space:nowrap;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);font-size:14px;padding:8px 12px;border-radius:20px;background:var(--soft)}
+nav.scroll a:focus-visible{outline:2px solid var(--p)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+</style>
+<header class="band hero"><div class="w">
+  <div class="kick">双轮足 RL 自学 · 第 2 周讲义</div>
+  <h1>策略梯度与 Actor-Critic</h1>
+  <p class="lead">一句话结论：<b>策略梯度的思路很简单，难点全在"噪声太大"。</b>上周是先学价值、再从价值推出策略；这周换个方向，直接对策略的参数求梯度，让好动作的概率变大。从 REINFORCE 到 baseline 再到 Actor-Critic 加 GAE，每一步改进做的都是同一件事：在不改变梯度期望的前提下，把估计的噪声压下去。</p>
+  <div class="fig">
+    <div>
+      <div class="bars" id="heroBars"></div>
+      <p class="cap" style="margin-top:12px">同一个双积分器、同一个增益 K = [3, 2]，每批 64 个环境，重复估计 100 次梯度。条长是"估计方向与真实梯度方向的平均余弦相似度"（1 表示完全一致）。数据来自本页练习脚本的实际运行结果。</p>
+    </div>
+    <div class="key">
+      <div class="big">71% → 100%</div>
+      <p style="margin:8px 0 0">单次估计的方向"大致正确"的比例。纯 REINFORCE 有将近三成的时候，会把参数往<b>错误</b>的方向推；换成 Actor-Critic 加 GAE 之后，100 次全部方向正确。PPO 用的就是后者。</p>
+    </div>
+  </div>
+</div></header>
+
+<nav class="scroll" aria-label="章节">
+  <a href="#gauss">随机策略</a><a href="#pg">策略梯度定理</a><a href="#base">baseline 与 advantage</a><a href="#ac">Actor-Critic</a><a href="#gae">GAE</a><a href="#code">对照 rsl_rl</a><a href="#lab">练习</a><a href="#quiz">自测</a>
+</nav>
+
+<section class="band" id="gauss"><div class="w t">
+  <h2>第一步：策略为什么要是随机的</h2>
+  <p>上周的 LQR 策略是确定的：\(u=-Kx\)，同一个状态永远给同一个动作。RL 训练时的策略却是<b>随机</b>的，最常见的是高斯策略：</p>
+  $$a=\mu_\theta(s)+\sigma\,\varepsilon,\qquad \varepsilon\sim\mathcal N(0,1)$$
+  <p>其中 \(\mu_\theta(s)\) 是神经网络输出的"均值动作"，\(\sigma\) 是探索噪声的大小。在 rsl_rl 里，Actor 网络只输出均值，\(\sigma\) 是一个单独的可学习参数，初值由配置里的 <code>init_noise_std</code> 决定。</p>
+  <p>为什么要加噪声？用控制的话说，这就是<b>持续激励（persistent excitation）</b>：做系统辨识时，输入必须足够丰富，才能辨识出参数。RL 也一样：只有动作有变化，才知道"换一个动作，结果会变好还是变坏"。</p>
+  <div class="note">部署到实机时，用的是确定性的均值动作 \(\mu_\theta(s)\)，不加噪声。训练时噪声是用来"试"的，部署时只用试出来的最好版本。</div>
+</div></section>
+
+<section class="band alt" id="pg"><div class="w t">
+  <h2>第二步：策略梯度定理，让好动作的概率变大</h2>
+  <p>目标是最大化期望回报 \(J(\theta)=\mathbb E_{\pi_\theta}[G]\)。难点在于：回报依赖环境的动力学，而我们不知道它的公式，没法直接对 \(\theta\) 求导。</p>
+  <p>关键技巧是一个恒等式 \(\nabla p=p\,\nabla\log p\)（log-derivative trick）。用它可以把梯度从"环境"上挪到"策略"上：</p>
+  $$\nabla_\theta J=\mathbb E\Big[\sum_t \nabla_\theta\log\pi_\theta(a_t\mid s_t)\cdot G_t\Big]$$
+  <p>这就是<b>策略梯度定理</b>。整个式子里只有 \(\log\pi_\theta\) 需要求导，而策略是我们自己写的网络，导数随时可算；环境只负责给出 \(G_t\)，不需要知道它的公式。这正是它 model-free 的原因。</p>
+  <h3>大白话：噪声方向 × 回报</h3>
+  <p>对高斯策略，\(\nabla_\mu\log\pi=(a-\mu)/\sigma^2=\varepsilon/\sigma\)。代进去，更新方向就是：</p>
+  $$\Delta\mu\ \propto\ \varepsilon\cdot G$$
+  <p>意思是：这次随机往某个方向偏了一点（\(\varepsilon\)），如果结果比较好（\(G\) 大），以后就多往这个方向偏；结果不好，就往反方向调。如果你接触过<b>极值搜索控制（extremum seeking）</b>，会发现思路几乎一样：加扰动，看代价怎么变，再顺着变好的方向调参数。</p>
+  <p>对上周那种线性策略 \(u=-Kx+\sigma\varepsilon\)，对增益求导可得 \(\nabla_K\log\pi=-\varepsilon\,x^\top/\sigma\)。练习里就是用这个式子，直接用采样去"学"出 K。</p>
+  <h3>一个小改进：只看"之后"的回报</h3>
+  <p>时刻 \(t\) 的动作不可能影响 \(t\) 之前已经拿到的奖励，所以 \(G_t\) 只累加从 \(t\) 开始往后的奖励（reward-to-go）。这一点不改变梯度的期望，但能去掉一部分无关的噪声。只做到这一步的算法，就叫 <b>REINFORCE</b>。</p>
+</div></section>
+
+<section class="band" id="base"><div class="w t">
+  <h2>第三步：减掉一个 baseline，变成 advantage</h2>
+  <p>REINFORCE 的问题是噪声太大。看开头的图：它的单次估计和真实梯度的平均相似度只有 0.29。原因很直观：在 LQR 里每一步的奖励都是负数，所以 \(G_t\) 总是负的。于是不管动作好坏，所有动作的概率都会被"往下压"，只是压的程度略有不同。真正有用的信息，淹没在一个很大的公共偏移量里。</p>
+  <p>解决办法是减掉一个只和状态有关的基准 \(b(s)\)：</p>
+  $$\nabla_\theta J=\mathbb E\Big[\nabla_\theta\log\pi_\theta(a_t\mid s_t)\cdot\big(G_t-b(s_t)\big)\Big]$$
+  <p>这样做<b>不改变梯度的期望</b>，因为 \(\mathbb E_{a\sim\pi}[\nabla\log\pi(a\mid s)]=\nabla\sum_a\pi(a\mid s)=\nabla 1=0\)，减掉的那一项期望为零。但它能大幅降低方差。练习里只用"同一时刻所有环境的平均回报"当 baseline，相似度就从 0.29 升到 0.57。</p>
+  <p>最好的 baseline 是什么？就是上周的价值函数 \(V^\pi(s)\)。减掉它之后，剩下的东西就是 <b>advantage（优势函数）</b>：</p>
+  $$A^\pi(s,a)=Q^\pi(s,a)-V^\pi(s)$$
+  <div class="note"><b>大白话：</b>advantage 回答的问题是"这个动作比平均水平好多少"。正的就多做，负的就少做。它把"这个状态本身好不好"这部分剔除掉了，只留下"动作选得好不好"。</div>
+</div></section>
+
+<section class="band alt" id="ac"><div class="w t">
+  <h2>第四步：Actor-Critic，用一个网络来学 baseline</h2>
+  <p>\(V^\pi\) 是未知的，所以要再训练一个网络去估计它。于是有了两个网络：</p>
+  <ul>
+    <li><b>Actor</b>：策略网络 \(\pi_\theta\)，负责出动作，用策略梯度更新。</li>
+    <li><b>Critic</b>：价值网络 \(V_\phi(s)\)，负责估计"当前策略下，这个状态值多少"，用来算 advantage。</li>
+  </ul>
+  <p>Critic 学的是 Bellman <b>期望</b>方程，也就是上周说的"评价一个给定策略"，对应已知 K 求 P 的 Lyapunov 方程。它不直接去找最优，找最优是 Actor 的事。</p>
+  <h3>TD 误差：一步就能估出 advantage</h3>
+  <p>有了 Critic，就不必等整个回合结束才算回报，走一步就能估一个 advantage：</p>
+  $$\delta_t=r_t+\gamma V_\phi(s_{t+1})-V_\phi(s_t)$$
+  <p>这叫 <b>TD 误差</b>，意思是"实际拿到的（这一步的奖励加上下一个状态的价值），减去原本预期的"。如果 Critic 是准确的，\(\delta_t\) 的期望恰好就是 advantage。</p>
+  <p>它的好处是噪声小，因为只用了一步真实奖励，后面的部分交给 Critic 估。代价是有偏差：Critic 估得不准时，\(\delta_t\) 也跟着不准。</p>
+</div></section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td:first-child{font-weight:600}
+tr.hl td{background:var(--ps)}
+.hz{display:grid;gap:12px;margin:20px 0}
+.hz .row{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.hz .tr{height:24px}
+.hz .row.c .fl{background:var(--c)}
+</style>
+<section class="band" id="gae"><div class="w">
+  <div class="t">
+  <h2>第五步：GAE，在偏差和噪声之间调一个旋钮</h2>
+  <p>现在有两个极端：用完整回报 \(G_t-V(s_t)\)（无偏，但噪声大）；用一步 TD 误差 \(\delta_t\)（噪声小，但依赖 Critic、有偏差）。<b>GAE（Generalized Advantage Estimation）</b>把两者用一个参数 \(\lambda\) 连起来：</p>
+  $$\hat A_t^{\text{GAE}}=\sum_{l=0}^{\infty}(\gamma\lambda)^l\,\delta_{t+l}$$
+  <p>也就是把往后各步的 TD 误差，按 \((\gamma\lambda)^l\) 衰减着加起来。</p>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>λ 取值</th><th>等价于</th><th>偏差</th><th>噪声</th></tr></thead>
+    <tbody>
+      <tr><td>λ = 0</td><td>一步 TD 误差 δ</td><td>大（全靠 Critic）</td><td>小</td></tr>
+      <tr class="hl"><td>λ = 0.95</td><td>legged_gym 的默认值</td><td>小</td><td>中等</td></tr>
+      <tr><td>λ = 1</td><td>完整回报减 V，即 G − V</td><td>无</td><td>大</td></tr>
+    </tbody>
+  </table></div>
+  <div class="t">
+  <h3>两个"往前看多远"，别搞混</h3>
+  <p>上周说过，γ 决定策略<b>优化目标</b>往前看多远，大约 \(1/(1-\gamma)\) 步。GAE 里的 \(\gamma\lambda\) 决定的则是<b>算 advantage 时</b>，用多少步的真实奖励，之后的部分交给 Critic。按 legged_gym 的默认值（γ = 0.99，λ = 0.95，50 Hz）：</p>
+  </div>
+  <div class="hz">
+    <div class="row"><span>优化目标 γ</span><div class="tr"><div class="fl" style="width:100%"></div></div><span>约 100 步 ≈ 2 秒</span></div>
+    <div class="row c"><span>advantage γλ</span><div class="tr"><div class="fl" style="width:17%"></div></div><span>约 17 步 ≈ 0.34 秒</span></div>
+  </div>
+  <div class="t">
+  <p>也就是说，策略在乎未来约 2 秒的事情，但每次算 advantage 时，只"亲眼看"约 0.34 秒的真实奖励，更远的部分相信 Critic。</p>
+  </div>
+</div></section>
+
+<section class="band alt" id="code"><div class="w">
+  <div class="t">
+  <h2>这些东西在 rsl_rl 代码里的位置</h2>
+  <p>不同版本的 rsl_rl 文件结构略有不同。找不到时，直接在仓库里搜下表中的关键词。</p>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>概念</th><th>搜这个关键词</th><th>看什么</th></tr></thead>
+    <tbody id="codeRows"></tbody>
+  </table></div>
+  <div class="note warn" style="max-width:760px"><b>值得注意的一个细节：超时（time-out）的处理。</b>回合因为时间到了而结束，和因为摔倒而结束，是两回事。摔倒之后确实没有未来奖励了；但时间到了只是训练上的截断，机器人本来还能继续拿奖励。rsl_rl 会在超时那一步，用 Critic 的估值把"本来还能拿到的价值"补回去（bootstrap）。在代码里搜 <code>time_outs</code> 就能找到。练习的实验 2 里，学到的 K 和 Riccati 答案有一点差距，原因之一就是那个简化版没做这个处理。</div>
+</div></section>
+
+<style>
+.codebox{position:relative;margin:18px 0}
+.codebox pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:18px;font-size:13.5px;line-height:1.55;margin:0}
+.cp{position:absolute;top:8px;right:8px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:15px Literata,"Noto Serif SC",serif;cursor:pointer}
+.cp:focus-visible{outline:2px solid var(--p)}
+.out{background:var(--ps);border-radius:8px;padding:14px 18px;font-size:14px;line-height:1.6}
+</style>
+<section class="band" id="lab"><div class="w t">
+  <h2>练习：亲眼看噪声是怎么被压下去的</h2>
+  <p>还是上周的双积分器（dt = 0.02 s），但这次<b>不用 A、B 去算</b>，而是像 RL 一样，只通过采样来学增益 K。只需要 numpy 和 scipy，几秒钟就跑完，在家里的 3080 Ti 或办公电脑上都能跑。脚本里的 256 个"并行环境"，就是 legged_gym 里几千个并行环境的缩小版。</p>
+  <ul>
+    <li><b>实验 1</b>：固定一个不太好的增益 K = [3, 2]，用三种方法各估计 100 次梯度，比较它们的方向和真实梯度有多接近。</li>
+    <li><b>实验 2</b>：从 K = [1, 1] 开始，用 Actor-Critic 加 GAE 训练 1000 轮，看 K 能不能接近上周 Riccati 给出的最优答案。</li>
+  </ul>
+  <div class="codebox"><button class="cp" id="copy" type="button">复制</button><pre><code id="code">import numpy as np
+from scipy.linalg import solve_discrete_are
+
+# ---- 和第 1 周一样的双积分器, 50 Hz ----
+dt = 0.02
+A = np.array([[1, dt], [0, 1]]); B = np.array([[0], [dt]])
+Q = np.diag([10.0, 1.0]);       R = np.array([[0.1]])
+gamma, lam, sigma, T = 0.99, 0.95, 2.0, 150   # 折扣, GAE 的 λ, 探索噪声, 每回合步数
+
+def rollout(K, N, rng):
+    &quot;&quot;&quot;N 个并行环境, 高斯策略 u = -Kx + σε&quot;&quot;&quot;
+    x = rng.uniform(-1, 1, size=(N, 2))
+    X, EPS, Rw = [], [], []
+    for t in range(T):
+        eps = rng.standard_normal(N)
+        u = -(x @ K.T).ravel() + sigma * eps
+        r = -(np.einsum(&#x27;ni,ij,nj-&gt;n&#x27;, x, Q, x) + R[0, 0] * u**2) * dt
+        X.append(x); EPS.append(eps); Rw.append(r)
+        x = x @ A.T + np.outer(u, B.ravel())
+    return np.array(X), np.array(EPS), np.array(Rw)   # 形状 (T,N,2) (T,N) (T,N)
+
+def reward_to_go(Rw):
+    G = np.zeros_like(Rw); run = 0
+    for t in reversed(range(T)):
+        run = Rw[t] + gamma * run; G[t] = run
+    return G
+
+def feats(X):   # 二次型价值函数的特征: V(x) ≈ w·[x1², x1x2, x2², 1]
+    return np.stack([X[..., 0]**2, X[..., 0]*X[..., 1], X[..., 1]**2, np.ones(X.shape[:2])], -1)
+
+def fit_critic(X, G):   # Critic: 用最小二乘拟合 V(x), 和第 1 周拟合 H 是同一个思路
+    F = feats(X).reshape(-1, 4)
+    w, *_ = np.linalg.lstsq(F, G.reshape(-1), rcond=None)
+    return lambda Xq: feats(Xq) @ w
+
+def gae(Rw, Vs):
+    Vnext = np.concatenate([Vs[1:], np.zeros_like(Vs[:1])])
+    delta = Rw + gamma * Vnext - Vs                 # TD 误差
+    A_ = np.zeros_like(Rw); run = 0
+    for t in reversed(range(T)):
+        run = delta[t] + gamma * lam * run; A_[t] = run
+    return A_
+
+def grad(X, EPS, Psi):
+    # ∇_K log π = -(ε/σ) xᵀ, 策略梯度 = E[∇log π · Ψ]
+    return -np.einsum(&#x27;tn,tni-&gt;i&#x27;, EPS * Psi, X)[None, :] / (sigma * X.shape[0] * X.shape[1])
+
+def estimators(K, N, rng):
+    X, EPS, Rw = rollout(K, N, rng)
+    G = reward_to_go(Rw)
+    out = {&quot;REINFORCE&quot;: grad(X, EPS, G),
+           &quot;加 baseline&quot;: grad(X, EPS, G - G.mean(axis=1, keepdims=True))}
+    V = fit_critic(X, G)
+    out[&quot;Actor-Critic (GAE)&quot;] = grad(X, EPS, gae(Rw, V(X)))
+    return out
+
+# ---- 实验 1: 固定一个不好的增益, 比较三种梯度估计的噪声 ----
+rng = np.random.default_rng(0)
+K0 = np.array([[3.0, 2.0]])
+ref = estimators(K0, 20000, rng)[&quot;加 baseline&quot;]   # 大批量 + baseline: 无偏, 当作&quot;真实梯度&quot;
+ref_dir = ref / np.linalg.norm(ref)
+print(&quot;实验 1: 在 K0 = [3, 2] 处, 每批 64 个环境, 重复 100 次&quot;)
+for name in [&quot;REINFORCE&quot;, &quot;加 baseline&quot;, &quot;Actor-Critic (GAE)&quot;]:
+    gs = np.array([estimators(K0, 64, rng)[name].ravel() for _ in range(100)])
+    cos = (gs @ ref_dir.ravel()) / np.linalg.norm(gs, axis=1)
+    print(f&quot;  {name:&lt;20} 与真实梯度方向的平均余弦相似度 = {cos.mean():.2f}   方向对(&gt;0)的比例 = {(cos &gt; 0).mean():.0%}&quot;)
+
+# ---- 实验 2: 用 Actor-Critic 把 K 训练出来, 和 Riccati 的答案比较 ----
+s = np.sqrt(gamma)
+K_star = np.linalg.solve(R + (s*B).T @ solve_discrete_are(s*A, s*B, Q, R) @ (s*B),
+                         (s*B).T @ solve_discrete_are(s*A, s*B, Q, R) @ (s*A))
+K = np.array([[1.0, 1.0]]); m = np.zeros_like(K); v = np.zeros_like(K)
+print(&quot;\n实验 2: 从 K = [1, 1] 开始训练, 每轮 256 个并行环境&quot;)
+for it in range(1, 1001):
+    g = estimators(K, 256, rng)[&quot;Actor-Critic (GAE)&quot;]
+    m = 0.9*m + 0.1*g; v = 0.999*v + 0.001*g**2          # Adam
+    K = K + 0.1 * (m/(1-0.9**it)) / (np.sqrt(v/(1-0.999**it)) + 1e-8)
+    if it in (1, 100, 300, 600, 1000):
+        print(f&quot;  第 {it:&gt;3} 轮  K = {K.round(2)}&quot;)
+print(f&quot;  Riccati (γ=0.99) 给出的最优 K = {K_star.round(2)}&quot;)
+</code></pre></div>
+  <p>应该看到的输出（随机种子固定，结果可复现）：</p>
+  <pre class="out">实验 1: 在 K0 = [3, 2] 处, 每批 64 个环境, 重复 100 次
+  REINFORCE            与真实梯度方向的平均余弦相似度 = 0.29   方向对(&gt;0)的比例 = 71%
+  加 baseline           与真实梯度方向的平均余弦相似度 = 0.57   方向对(&gt;0)的比例 = 86%
+  Actor-Critic (GAE)   与真实梯度方向的平均余弦相似度 = 0.97   方向对(&gt;0)的比例 = 100%
+
+实验 2: 从 K = [1, 1] 开始训练, 每轮 256 个并行环境
+  第   1 轮  K = [[1.1 1.1]]
+  第 100 轮  K = [[4.93 3.67]]
+  第 300 轮  K = [[7.02 4.86]]
+  第 600 轮  K = [[7.91 5.5 ]]
+  第 1000 轮  K = [[8.11 5.51]]
+  Riccati (γ=0.99) 给出的最优 K = [[8.25 4.9 ]]</pre>
+  <h3>怎么读这个结果</h3>
+  <ul>
+    <li><b>实验 1</b>：三种方法估计的是同一个梯度，期望完全一样，区别只在噪声。每往前走一步，方向就更准一点。这就是为什么现代算法都用 Actor-Critic 加 GAE。</li>
+    <li><b>实验 2</b>：没有用到 A、B，只靠采样，K 就从 [1, 1] 一路学到了 [8.11, 5.51]，位置增益很接近 Riccati 的 8.25。速度增益偏大一点，主要是因为回合只有 3 秒（150 步）、Critic 也没有把时间考虑进去，所以学到的是"3 秒有限时域"下的最优，而不是无限时域的答案。这正好对应上面讲的超时处理问题。</li>
+    <li>注意它花了<b>1000 轮</b>才收敛，而上周的值迭代 255 次就收敛了。model-free 的代价就是样本效率低。这也是 legged_gym 为什么要用几千个环境并行采样。</li>
+  </ul>
+  <h3>动手改一改（每次只改一处，先写预测）</h3>
+  <ol>
+    <li><b>改 λ</b>：把 <code>lam</code> 分别设成 0、0.5、0.95、1.0，看实验 1 里 GAE 那一行的相似度怎么变。预测一下：λ = 1 时它会接近哪一行？</li>
+    <li><b>改探索噪声</b>：把 <code>sigma</code> 从 2.0 改成 0.5 和 5.0，看实验 2 的收敛速度和最终 K 怎么变。</li>
+    <li><b>去掉 Critic</b>：实验 2 里把 <code>"Actor-Critic (GAE)"</code> 换成 <code>"加 baseline"</code>，再跑 1000 轮，比较最终的 K 离最优答案有多远。</li>
+    <li><b>进阶：把步长调大</b>：把学习率 0.1 改成 0.5 甚至更大。观察 K 会不会突然跳到一个很差的值，甚至让系统发散。这个现象正是下周 PPO 要解决的问题。</li>
+  </ol>
+</div></section>
+
+<style>
+details{border-bottom:1px solid var(--line);padding:14px 0}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+summary:focus-visible{outline:2px solid var(--p)}
+details div{padding-top:8px}
+.next{background:var(--p);color:#fff}
+.next h2,.next p{color:#fff}
+:root[data-theme=dark] .next{background:#12283d}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .next{background:#12283d}}
+</style>
+<section class="band alt" id="quiz"><div class="w t">
+  <h2>自测：答得出来，这周就算过了</h2>
+  <div id="qs"></div>
+</div></section>
+
+<section class="band next"><div class="w t">
+  <h2>下周：PPO，给每一步的更新加一个"安全带"</h2>
+  <p>这周的方法有个隐患：策略梯度只告诉你往哪个方向走，没告诉你走多远。步子迈大了，策略可能一下子变得很差，而采到的新数据又更差，越训越糟。练习里把学习率调大时，你会亲眼看到这个现象。PPO 的做法是，每次更新都不许新策略离旧策略太远。下周对照 rsl_rl 的 <code>ppo.py</code>，把 clip、KL 自适应学习率、多轮 mini-batch 更新逐一拆开。</p>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hb=[["REINFORCE",0.29,"71%"],["加 baseline",0.57,"86%"],["Actor-Critic（GAE）",0.97,"100%"]];
+document.getElementById('heroBars').innerHTML=hb.map(([n,c,p],i)=>'<div class="bar'+(i==2?' hl':'')+'"><div class="lab"><b>'+n+'</b><span>相似度 '+c.toFixed(2)+'</span></div><div class="tr"><div class="fl" style="width:'+(c*100)+'%"></div></div><div class="sub">方向大致正确的比例：'+p+'</div></div>').join('');
+const code=[
+ ["Actor 网络和探索噪声 σ","ActorCritic、init_noise_std","Actor 输出均值动作，σ 是单独的可学习参数"],
+ ["Critic 网络","ActorCritic 里的 critic、evaluate","输入可以和 Actor 不同（特权信息，阶段 D 会讲）"],
+ ["GAE","compute_returns、lam","从最后一步往前递推 δ 和 advantage，和练习里的 gae() 一模一样"],
+ ["advantage 归一化","advantages、mean、std","把每批 advantage 减均值、除标准差，进一步稳定训练"],
+ ["超时 bootstrap","time_outs","时间截断的那一步，用 Critic 估值补回未来价值"],
+ ["γ 和 λ 的配置","gamma、lam（在 legged_gym 的 PPO 配置类里）","默认 0.99 和 0.95"]
+];
+document.getElementById('codeRows').innerHTML=code.map(r=>'<tr><td>'+esc(r[0])+'</td><td><code>'+esc(r[1])+'</code></td><td>'+esc(r[2])+'</td></tr>').join('');
+const qs=[
+ ["策略梯度定理里，为什么不需要知道环境的动力学？","log-derivative trick 把梯度挪到了 log π 上，只有策略需要求导，而策略是我们自己写的网络。环境只负责提供采样得到的回报 G，不需要知道它的公式。"],
+ ["减掉 baseline 为什么不改变梯度的期望？","因为在任意状态下，E[∇log π(a|s)] = ∇Σπ(a|s) = ∇1 = 0。baseline 只和状态有关，乘上一个期望为零的量，整体期望还是零。它只改变方差，不改变期望。"],
+ ["advantage 的大白话含义是什么？为什么它比直接用回报好？","advantage = Q − V，意思是这个动作比当前策略的平均水平好多少。它剔除了状态本身好坏的影响，只保留动作选择的信息，所以噪声小得多。"],
+ ["TD 误差 δ 和 G − V 各有什么优缺点？GAE 的 λ 怎么在它们之间取舍？","δ 只用一步真实奖励，噪声小，但依赖 Critic，有偏差；G − V 用完整的真实回报，无偏，但噪声大。λ = 0 就是 δ，λ = 1 就是 G − V，中间的值按 (γλ)^l 混合，legged_gym 默认取 0.95。"],
+ ["按 legged_gym 的默认参数，γ 和 γλ 分别对应往前看多远？二者有什么区别？","γ = 0.99 对应约 100 步、2 秒，决定优化目标关心多远的未来；γλ ≈ 0.94 对应约 17 步、0.34 秒，决定算 advantage 时用多少步真实奖励，更远的部分交给 Critic。"]
+];
+document.getElementById('qs').innerHTML=qs.map(([q,a])=>'<details><summary>'+esc(q)+'</summary><div>'+esc(a)+'</div></details>').join('');
+const btn=document.getElementById('copy');
+btn.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('code').textContent);btn.textContent='已复制'}catch(e){btn.textContent='请手动选中复制'}setTimeout(()=>btn.textContent='复制',1800)});
+if(window.renderMathInElement){renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false});}
+}
+</script>
+</body>
+</html>

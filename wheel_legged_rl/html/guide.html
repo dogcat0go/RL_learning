@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双轮足 RL 学习指南</title>
+<meta name="claude:search" content="双轮足机器人强化学习的整体自学路线图，从理论、mjlab 上的 Upkie 轮足项目，到执行器建模和小型实机部署。列出各开源项目和各台电脑（训练主机、家用显卡机、办公电脑、Jetson）的分工、白天训练晚上分析的同步工作流、五个阶段的目标与验收标准、硬件采购决策、学习重点与可跳过内容，以及可复制的命令和实验记录模板。白底学术插图风格，红蓝两色。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&family=Noto+Serif+SC:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaef);--mute:light-dark(#555b66,#a3a9b5);--line:light-dark(#dfe2e8,#2a2f39);--soft:light-dark(#f5f6f8,#171b22);--c:light-dark(#c1121f,#ff6670);--p:light-dark(#0b4f8a,#6cb2ee);--cs:light-dark(#fbe9ea,#3a1519);--ps:light-dark(#e6f0f8,#12283d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.75 Literata,"Noto Serif SC","Songti SC",serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.w{max-width:1240px;margin:0 auto}.t{max-width:780px}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.08;margin:0 0 14px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.2;margin:0 0 18px;font-weight:700}
+h3{font-size:19px;margin:24px 0 8px}
+p{margin:0 0 14px}a{color:var(--p)}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86em;background:var(--soft);padding:1px 5px;border-radius:4px}
+.note{border-left:3px solid var(--p);background:var(--ps);padding:12px 16px;margin:18px 0;border-radius:0 6px 6px 0}
+.warn{border-left-color:var(--c);background:var(--cs)}
+.alt{background:var(--soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:6.5em!important;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{border-bottom:1px solid var(--line)}
+.kick{color:var(--mute);font-size:15px;margin-bottom:10px}
+.lead{font-size:19px;max-width:860px}
+.road{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:34px;position:relative}
+.st{position:relative;padding:18px 16px 16px;border-top:6px solid var(--p);background:var(--ps)}
+.st:nth-child(odd){background:light-dark(#dbe9f5,#0f2236)}
+.st.end{border-top-color:var(--c);background:var(--cs)}
+.st b{display:block;font-size:13px;color:var(--mute);font-weight:600}
+.st h4{margin:4px 0 6px;font-size:19px;line-height:1.3}
+.st p{font-size:14px;line-height:1.55;margin:0;color:var(--ink)}
+.st .wk{display:inline-block;margin-top:10px;font-size:13px;color:var(--p);font-weight:600}
+.st.end .wk{color:var(--c)}
+@media(max-width:900px){.road{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.road{grid-template-columns:1fr}}
+nav.scroll{display:flex;gap:6px;white-space:nowrap;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);font-size:14px;padding:8px 12px;border-radius:20px;background:var(--soft)}
+nav.scroll a:focus-visible{outline:2px solid var(--p)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+</style>
+<header class="band hero"><div class="w">
+  <div class="kick">双轮足 RL 自学 · 总路线</div>
+  <h1>双轮足 RL 学习指南</h1>
+  <p class="lead"><b>结论先行：</b>从 <b>mjlab_upkie</b> 开始。它是现成的小型轮足 RL 项目，有预训练模型、键盘遥控和推扰测试，最适合做"改一处、看效果"的迭代实验。主线框架用 mjlab，Wheel-Legged-Gym（Isaac Gym）作参考，终点是把策略部署到你的 StackForce Mini 上。按每天约 2 小时，全程大约 3–4 个月。</p>
+  <p class="lead">机器分工：<b>白天在同事的 5090 上训练，晚上在家里的 3080 Ti 上分析</b>，办公室的 Windows 电脑只做远程操作，Thor 留着练部署。新硬件等阶段 D 结束再决定买不买。</p>
+  <div class="road" id="road"></div>
+</div></header>
+
+<nav class="scroll" aria-label="章节">
+  <a href="#roles">项目分工</a><a href="#machines">机器分工</a><a href="#sync">同步工作流</a><a href="#stages">五个阶段</a><a href="#hw">硬件决策</a><a href="#focus">重点与可跳过</a><a href="#loop">迭代流程</a><a href="#risk">注意事项</a>
+</nav>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td:first-child{font-weight:600}
+tr.main td:first-child{color:var(--c)}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--cs);color:var(--c);margin-left:6px;font-weight:600;vertical-align:2px}
+</style>
+<section class="band" id="roles"><div class="w">
+  <h2>每个项目只负责一件事</h2>
+  <p class="t">不要同时啃好几个项目。主线只有一个，其他项目在需要时才打开，看完就关。</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>项目</th><th>角色</th><th>什么时候打开</th><th>重点看什么</th></tr></thead>
+    <tbody id="roleRows"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band alt" id="machines"><div class="w">
+  <h2>四台机器，各干一件事</h2>
+  <p class="t">不要在每台机器上都装一套、都做一遍。按角色分工，环境问题会少很多。</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>机器</th><th>角色</th><th>装什么</th><th>注意</th></tr></thead>
+    <tbody id="machRows"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="sync"><div class="w">
+  <div class="t">
+  <h2>同步的是代码和环境，不是"训练到一半的进度"</h2>
+  <p>每天的循环：<b>白天</b>在 5090 上跑完整的训练（可以同时跑几个 seed，或者对照组加改动组）；<b>晚上</b>在 3080 Ti 上 play 白天的模型、用 <code>sim.py</code> 做推扰测试、写结论、改好下一个实验的配置并 push，第二天直接跑。不要把同一次训练拆成白天一半、晚上一半。</p>
+  </div>
+  <div class="two" style="margin-top:20px">
+    <div class="col"><h3>四条同步规则</h3><ul id="syncRules"></ul></div>
+    <div class="col"><h3>三个会造成差异的地方</h3><ul id="syncDiffs"></ul></div>
+  </div>
+  <h3 style="margin-top:30px">常用命令</h3>
+  <div class="codebox"><button class="cp" data-copy="cmds" type="button">复制</button><pre id="cmds"># 1. 登录 5090 主机，在 tmux 里训练（断网也不会中断）
+ssh 你的用户名@同事主机
+tmux new -s train
+cd mjlab_upkie &amp;&amp; uv sync
+uv run train Mjlab-Velocity-Upkie --env.scene.num-envs 4096
+# 按 Ctrl+B 再按 D 离开；回来时：tmux attach -t train
+
+# 2. 在本地看 TensorBoard（Windows PowerShell 和 Linux 都一样）
+#    先在 5090 上：tensorboard --logdir logs --port 6006
+ssh -L 6006:localhost:6006 你的用户名@同事主机
+#    然后浏览器打开 localhost:6006
+
+# 3. 晚上把 checkpoint 拷回 3080 Ti（Windows 上用 scp 或 WinSCP）
+rsync -av 你的用户名@同事主机:~/mjlab_upkie/logs/rsl_rl/upkie_velocity/ ./logs/rsl_rl/upkie_velocity/
+uv run play Mjlab-Velocity-Upkie --checkpoint-file logs/rsl_rl/upkie_velocity/&lt;日期&gt;/model_xxx.pt
+uv run python sim.py   # 键盘遥控 + 鼠标推扰测试</pre></div>
+  <div class="note">在办公室的 Windows 电脑上，装 VS Code 和 Remote-SSH 插件连到 5090：改配置、开终端、转发 TensorBoard 端口都在一个窗口里完成，文件直接在 Linux 上编辑，也不会有 Windows 换行符把脚本搞坏的问题。Windows 本地跑不了 <code>play</code>（它需要 NVIDIA GPU），想在办公室看动作，就用浏览器查看器或 NoMachine 远程桌面；不要用 <code>ssh -X</code> 转发 MuJoCo 窗口，会非常卡。</div>
+</div></section>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:28px;padding:28px 0;border-top:1px solid var(--line)}
+.stage:first-of-type{border-top:0}
+.sh b{display:block;color:var(--mute);font-size:14px}
+.sh h3{margin:4px 0 0;font-size:23px;line-height:1.3}
+.sh .wk{color:var(--p);font-weight:600;font-size:15px;margin-top:6px;display:block}
+.stage.end .sh .wk{color:var(--c)}
+.sb ol,.sb ul{margin:0 0 12px;padding-left:22px}
+.sb li{margin-bottom:6px}
+.pass{background:var(--ps);border-radius:8px;padding:12px 16px;margin-top:10px}
+.stage.end .pass{background:var(--cs)}
+.pass b{color:var(--p)}.stage.end .pass b{color:var(--c)}
+@media(max-width:760px){.stage{grid-template-columns:1fr;gap:10px}}
+</style>
+<section class="band alt" id="stages"><div class="w">
+  <h2>五个阶段：每段都有明确的验收标准</h2>
+  <p class="t">过了验收再进下一段。卡住时回到上一段补，而不是硬往前推。</p>
+  <div id="stageList"></div>
+</div></section>
+
+<section class="band" id="hw"><div class="w">
+  <div class="t">
+  <h2>硬件：现在不买，阶段 D 结束再定</h2>
+  <p>阶段 A 到 D 都在仿真里，练习对象是 Upkie，和手上是什么硬件无关。到阶段 D 结束时，你才知道自己真正需要多大的力矩、多高的控制频率、能容忍多少延迟，那时再按需求选。预算上限 3000 元。</p>
+  <p><b>Mini 不会白买。</b>阶段 E 的第一步，先在 Mini 上做"腿锁定、RL 只控制轮子"的 sim2real：舵机只负责把腿固定住，策略只输出轮子力矩，本质上就是用 RL 做 TWIP 平衡。它用最小的代价把 ESP32 通信、延迟、执行器辨识这整条链路跑通，以后腿换成电机，这条链路可以直接复用。</p>
+  <h3>到时候选腿部关节的硬标准</h3>
+  <ul>
+    <li>FOC 驱动，支持力矩控制或 MIT 模式的 PD 控制，带编码器反馈。这是 legged_gym 和 mjlab 默认假设的执行器类型。</li>
+    <li>走 CAN 总线，方便上位机或高性能主控高频收发。</li>
+    <li>有现成可信的 URDF/MJCF，最好有人做过 RL sim2real。</li>
+    <li>固件开源，或者至少开放底层接口。</li>
+  </ul>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>候选方向</th><th>优点</th><th>风险</th></tr></thead>
+    <tbody id="hwRows"></tbody>
+  </table></div>
+  <p class="t" style="margin-top:12px;color:var(--mute);font-size:15px">价格要在国内渠道核实。大轮足的售价和关节电机型号查到后，可以再评估它的力矩和接口是否适合做 RL。</p>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px}
+.col h3{margin-top:0}
+.col.k h3{color:var(--c)}.col.s h3{color:var(--mute)}
+.col ul{padding-left:20px;margin:0}.col li{margin-bottom:10px}
+</style>
+<section class="band alt" id="focus"><div class="w">
+  <h2>真正决定成败的，是 MDP 设计和执行器，不是算法</h2>
+  <p class="t">PPO 本身很成熟，几乎不用改。初学者最容易把时间花错地方：调网络结构、抠超参数。下面是按"对 sim2real 影响大小"排的优先级。</p>
+  <div class="two">
+    <div class="col k"><h3>重点：一定要吃透</h3><ul id="keyList"></ul></div>
+    <div class="col s"><h3>可以先跳过</h3><ul id="skipList"></ul></div>
+  </div>
+</div></section>
+
+<style>
+.loop{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:22px 0}
+.lp{background:var(--ps);border-radius:8px;padding:14px 12px;font-size:15px;line-height:1.5}
+.lp b{display:block;color:var(--p);font-size:16px;margin-bottom:4px}
+.lp:nth-child(2){background:var(--cs)}.lp:nth-child(2) b{color:var(--c)}
+@media(max-width:900px){.loop{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.loop{grid-template-columns:1fr}}
+.codebox{position:relative;margin:18px 0}
+.codebox pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:18px;font-size:14px;line-height:1.6;margin:0;white-space:pre}
+.cp{position:absolute;top:8px;right:8px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:15px Literata,"Noto Serif SC",serif;cursor:pointer}
+.cp:focus-visible{outline:2px solid var(--p)}
+</style>
+<section class="band" id="loop"><div class="w">
+  <h2>每个实验都走同一个循环</h2>
+  <p class="t">"迭代学习"的关键不在于看多少教程，而在于每次实验都先写预测，再用结果检验自己的理解。预测错了的地方，就是下一步该补的地方。</p>
+  <div class="loop" id="loopSteps"></div>
+  <h3>实验记录模板</h3>
+  <p>每个实验建一个 git 分支，把这段放在分支根目录的 <code>NOTES.md</code> 里：</p>
+  <div class="codebox"><button class="cp" data-copy="tpl" type="button">复制</button><pre id="tpl">## 实验 B2-xx：（一句话说明改了什么）
+分支：exp/b2-xx
+基线：upkie_velocity/bests/default.pt 或 上一个实验的 run 名
+机器：5090 / 3080 Ti
+num_envs：4096（要比较的实验必须一致）
+seed：
+mjlab 版本：
+
+### 改动（只改一个变量）
+- 文件：src/mjlab_upkie/tasks/xxx_env_cfg.py
+- 改了：xxx 从 a 改成 b
+
+### 跑之前的预测
+- 总 reward 会：
+- 哪条分项曲线变化最大：
+- play 时行为会：
+
+### 结果
+- 训练迭代数 / 用时：
+- 总 reward、episode 长度（对比基线）：
+- 分项曲线的变化：
+- play / sim.py 推扰测试观察：
+
+### 结论
+- 预测对了吗？哪里错了，为什么：
+- 下一个实验想改什么：</pre></div>
+</div></section>
+
+<section class="band alt" id="risk"><div class="w t">
+  <h2>开始前要知道的几件事</h2>
+  <ul>
+    <li><b>mjlab_upkie 是社区项目</b>。README 里没写 obs、action、reward 的细节，作者也还没把这个速度策略部署到真机上（真机目前用的是 MPC 平衡器）。这对你反而是好事：读它的 <code>*_env_cfg.py</code>，把 MDP 自己整理出来，本身就是 B 阶段最好的练习。但它不能作为"sim2real 一定能成"的证据。</li>
+    <li><b>Upkie 和 Mini 结构不同</b>。Upkie 是开链腿、电机驱动；Mini 的腿用舵机驱动，如果是五连杆闭链，还要处理闭链建模。所以 E 阶段不是简单换个模型，执行器和腿部结构都要重新处理。这也是为什么 D 阶段要先练执行器建模。</li>
+    <li><b>Isaac Gym 只能在家里的 3080 Ti 上跑</b>。5090 是 Blackwell 架构，Isaac Gym 的 PhysX 库不支持；Thor 是 aarch64 加 Blackwell，也不行。所以 Wheel-Legged-Gym 只在家里用，主线 mjlab 在哪台都能跑。</li>
+    <li><b>两套 Python 环境分开</b>。Isaac Gym 用 conda 的 py3.8 环境，mjlab 用 <code>uv</code> 在项目里自建的 <code>.venv</code>。跑 mjlab 前先 <code>conda deactivate</code>。</li>
+    <li><b>mjlab 还在快速迭代</b>。遇到 API 变动时，以你装的版本的文档和源码为准。每个实验分支记下当时的 mjlab 版本号。</li>
+    <li><b>训练放后台，时间用来读代码</b>。每天 2 小时里，启动训练后不要盯着曲线等，去读下一个要改的配置，或者整理上一个实验的记录。</li>
+  </ul>
+  <div class="note">下一步：从阶段 A 的第 1 周讲义开始，同时用 <code>--agent zero</code> 和 <code>--agent random</code> 把 Upkie 跑起来。这两个不需要训练，能马上看到机器人在不同 action 下的反应。</div>
+</div></section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const road=[
+ ["阶段 A","打地基","RL 理论 + 工具链跑通","第 1–3 周"],
+ ["阶段 B","跑通轮足","用 Upkie 复现并自己训出策略","第 4 周"],
+ ["阶段 C","吃透 MDP","通过消融实验理解每一项","第 5–7 周"],
+ ["阶段 D","鲁棒与执行器","DR、延迟、舵机模型、sim2sim","第 8–10 周"],
+ ["阶段 E","Mini 实机","建模、辨识、ESP32 链路、上机","第 11 周起"]
+];
+document.getElementById('road').innerHTML=road.map((r,i)=>'<div class="st'+(i==4?' end':'')+'"><b>'+r[0]+'</b><h4>'+r[1]+'</h4><p>'+r[2]+'</p><span class="wk">'+r[3]+'</span></div>').join('');
+
+const roles=[
+ ["mjlab_upkie","主线练习对象","阶段 B 起一直用","*_env_cfg.py 里的 obs、action、reward；预训练模型；sim.py 推扰测试",1],
+ ["mjlab 本体","框架","阶段 A 验证安装；之后查 API","manager 的组织方式：一个 term 怎么注册、怎么加权"],
+ ["rsl_rl 的 ppo.py","算法核心","第 3 周","clip、GAE、KL 自适应学习率在代码里的位置"],
+ ["legged_gym 原版 + Rudin 论文","思想来源","第 3–4 周","DR、actuator network、地形课程为什么这样设计"],
+ ["Wheel-Legged-Gym（Isaac Gym）","轮足参考","阶段 C、E","轮足特有的 reward 设计；VMC 怎么统一开链和闭链"],
+ ["unitree_rl_gym 的 deploy/","部署模板","阶段 D、E","策略导出、sim2sim、实机循环的代码结构"],
+ ["StackForce 固件 + 灯哥视频","实机接口和经典控制对照","阶段 E（可提前翻）","传感器读取、电机和舵机指令在固件里的位置；原厂的 VMC/LQR"]
+];
+document.getElementById('roleRows').innerHTML=roles.map(r=>'<tr'+(r[4]?' class="main"':'')+'><td>'+esc(r[0])+(r[4]?'<span class="tag">主线</span>':'')+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+esc(r[3])+'</td></tr>').join('');
+
+const stages=[
+ {n:"阶段 A",t:"打地基",w:"第 1–3 周",
+  d:["第 1 周：讲义《从 LQR 到 Bellman 方程》，跑完里面的值迭代练习。","第 2 周：策略梯度、Actor-Critic、advantage、GAE。","第 3 周：PPO。对照 rsl_rl 的 <code>ppo.py</code>，把每个超参数找到它在代码里的位置。","工具链：用 <code>uv run play Mjlab-Velocity-Upkie --agent zero</code> 和 <code>--agent random</code> 先跑起来，看机器人在零动作和随机动作下的样子。"],
+  p:"能用自己的话讲清楚：PPO 每一轮在做什么，Critic 学的是什么，clip 防止的是什么。"},
+ {n:"阶段 B",t:"跑通轮足",w:"第 4 周",
+  d:["play 预训练模型：<code>--checkpoint-file logs/rsl_rl/upkie_velocity/bests/default.pt</code>。","用 <code>uv run python sim.py</code> 键盘遥控，并用鼠标推它，感受一个好策略长什么样。","自己从头训练：<code>uv run train Mjlab-Velocity-Upkie --env.scene.num-envs 2048</code>。","打开 TensorBoard，认识总 reward、episode 长度、每个 reward 分项的曲线。"],
+  p:"自己训出的策略能跟踪速度指令，在 sim.py 里被推后能恢复，表现接近预训练模型。"},
+ {n:"阶段 C",t:"吃透 MDP",w:"第 5–7 周",
+  d:["读 <code>*_env_cfg.py</code>，整理一张表：obs 每一项是什么、维度多少；action 控制哪些关节、scale 多大、腿和轮子分别是什么控制方式；每个 reward 项和它的权重。","reward 消融：每次只去掉或缩放一项，比如 action_rate、跟踪项、姿态项。","超参实验：γ 0.99 对比 0.95（呼应第 1 周讲义）；熵系数；并行环境数。","对照 Wheel-Legged-Gym 的 reward 设计，看两边对轮足的处理有什么不同。"],
+  p:"改任何一项之前，你都能大致预测曲线和行为会怎么变，而且大部分预测是对的。"},
+ {n:"阶段 D",t:"鲁棒与执行器",w:"第 8–10 周",
+  d:["DR 对照：关掉和打开推扰、摩擦、质量随机化，在同一组扰动下测试两个策略。","加执行器模型：给腿部 action 加延迟、一阶低通、限速，模拟 Mini 的舵机。先用原策略测（应该会明显变差），再带着这个模型重训。","加观测延迟和噪声，模拟 ESP32 串口通信。","sim2sim：导出策略，在 sim.py（普通 MuJoCo、CPU）里跑，加上延迟再测。进阶可选：放到 Isaac Gym 里做跨引擎验证。"],
+  p:"带执行器模型和延迟重训的策略，在 sim2sim 里加了扰动依然稳定；你能说清楚哪一项随机化对鲁棒性贡献最大。"},
+ {n:"阶段 E",t:"Mini 实机",w:"第 11 周起",end:1,
+  d:["建模：为 Mini 写 MJCF。如果腿是五连杆闭链，可以在 MuJoCo 里用 equality 约束建闭链，或参考 Wheel-Legged-Gym 的 VMC，把腿抽象成虚拟腿长和腿角度。","辨识：用 TWIP 上的方法辨识轮电机的摩擦、deadzone，以及舵机的延迟和带宽，替换 D 阶段的假设参数。","ESP32 链路：在原厂固件里加通信接口，固定频率收发状态和动作；策略先放在上位机跑。","上机顺序：只读传感器 → 支架上低增益 PD → 用 LQR 轮式平衡验证整条链路 → 支架上跑 RL 策略 → 落地。","第一个 RL 上机目标先简化：腿锁定，策略只控制轮子。跑通后再加入腿高调节。","在 Thor 上练推理部署：ONNX 导出、TensorRT 或 ONNX Runtime 推理、固定频率循环的延迟和抖动。这部分和公司的 rl_deploy 方向一致。"],
+  p:"Mini 用 RL 策略稳定平衡，并能跟踪遥控速度指令。"}
+];
+document.getElementById('stageList').innerHTML=stages.map(s=>'<div class="stage'+(s.end?' end':'')+'"><div class="sh"><b>'+s.n+'</b><h3>'+s.t+'</h3><span class="wk">'+s.w+'</span></div><div class="sb"><ul>'+s.d.map(x=>'<li>'+x+'</li>').join('')+'</ul><div class="pass"><b>验收：</b>'+esc(s.p)+'</div></div></div>').join('');
+
+const keys=[
+ "<b>reward 分项曲线</b>：只看总 reward 会被骗。哪一项在涨、哪一项被牺牲，才说明策略学到了什么。",
+ "<b>obs 和 action 的定义</b>：obs 里有没有真机拿不到的量；action 的 scale、PD 增益、默认姿态。这些直接决定能不能上实机。",
+ "<b>控制频率和 decimation</b>：仿真步长和策略频率的关系。Mini 尺寸小、动态快，可能需要比 50Hz 更高。",
+ "<b>domain randomization</b>：随机化什么、范围多大。用你实测的参数来定范围，而不是凭感觉。",
+ "<b>执行器建模和延迟</b>：舵机和通信延迟是 Mini sim2real 的头号风险。",
+ "<b>termination 条件</b>：什么情况算摔倒、重置。它会悄悄影响策略学到的行为。"
+];
+const skips=[
+ "<b>网络结构</b>：默认的 MLP 足够了，调层数和宽度几乎没收益。",
+ "<b>细抠 PPO 超参</b>：默认值通常已经很好，只做阶段 C 那几个对照实验就够了。",
+ "<b>复杂地形和地形课程</b>：Mini 是桌面机器人，先把平地做好。",
+ "<b>视觉、相机渲染</b>：本体感知足够做平衡和速度跟踪。",
+ "<b>动作模仿（tracking）任务、多 GPU 训练</b>：和你的目标无关。",
+ "<b>换框架、追新算法</b>：在阶段 D 验收之前，不要换。"
+];
+document.getElementById('keyList').innerHTML=keys.map(x=>'<li>'+x+'</li>').join('');
+document.getElementById('skipList').innerHTML=skips.map(x=>'<li>'+x+'</li>').join('');
+
+const loop=[["开分支","每个实验一个 git 分支"],["写预测","跑之前写下会发生什么"],["只改一处","一次只动一个变量"],["训练","放后台，同时去读代码"],["看三样","总曲线、分项曲线、play 行为"],["写结论","对照预测，定下一个实验"]];
+document.getElementById('loopSteps').innerHTML=loop.map((l,i)=>'<div class="lp"><b>'+(i+1)+'. '+l[0]+'</b>'+l[1]+'</div>').join('');
+
+const mach=[
+ ["家里 3080 Ti（Ubuntu 24.04 双系统）","分析和准备：play、sim.py 推扰测试、写结论、改配置；短的验证性训练","mjlab（uv 环境）；Isaac Gym + Wheel-Legged-Gym（conda py3.8）","唯一能跑 Isaac Gym 的机器；两套 Python 环境不要混用"],
+ ["同事的 5090","白天跑完整训练、多个 seed","只装 mjlab，环境放在自己账号的 home 目录","跑不了 Isaac Gym；用自己的账号，不改驱动；跑之前先看 nvidia-smi，约好时间段；从家里访问要先确认公司是否允许"],
+ ["办公室 Windows 电脑","遥控器：远程启动训练、看曲线、改配置","VS Code + Remote-SSH 插件；浏览器","本地跑不了 play；看动作用浏览器查看器或 NoMachine"],
+ ["公司的 Thor","练部署：ONNX/TensorRT 推理、固定频率循环、sim2sim","JetPack 自带的 CUDA；项目放在独立 .venv","不用来训练；先确认它不是正在跑机械臂实时控制的那台；跟负责人打招呼，可作为 rl_deploy 预研"]
+];
+document.getElementById('machRows').innerHTML=mach.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('');
+
+const rules=[
+ "<b>代码用 git</b>：私有仓库，一个实验一个分支。白天在 5090 上 push，晚上在 3080 Ti 上 pull。",
+ "<b>环境用 uv.lock</b>：把它提交进仓库，两边 <code>uv sync</code> 后依赖版本完全一致。PyTorch 选 5090 能用的版本，它同样支持 3080 Ti。",
+ "<b>记录用 W&amp;B</b>：两台机器的 run 汇总到同一个面板，给每个 run 打上机器名标签。也可以用 TensorBoard 加端口转发。",
+ "<b>只拷需要的 checkpoint</b>：几 MB 一个，scp、rsync 或 W&amp;B 都可以。"
+];
+const diffs=[
+ "<b>并行环境数（影响最大）</b>：环境数变了，PPO 每轮的 batch 大小就变了，学习曲线也会变。要互相比较的实验，两边都固定在 4096。",
+ "<b>结果不会逐位相同</b>：不同 GPU 的浮点运算顺序不同，同一个 seed 也会有波动。看明显超出波动的差异；重要结论跑 2–3 个 seed。",
+ "<b>速度不同</b>：比较曲线时横轴用迭代次数，不要用墙钟时间。"
+];
+document.getElementById('syncRules').innerHTML=rules.map(x=>'<li>'+x+'</li>').join('');
+document.getElementById('syncDiffs').innerHTML=diffs.map(x=>'<li>'+x+'</li>').join('');
+
+const hw=[
+ ["StackForce 大轮足","同一个生态，Mini 上的代码和固件经验可以延续；关节是 FOC 电机，走 CAN，兼容 ROS 2","售价和关节型号待确认是否在预算内；未见公开的 RL sim2real 案例"],
+ ["自己搭，用 QDD 关节电机","性能最好，最接近研究级平台","预算很紧：以达妙 DM-J4310 为例，海外零售约 125 美元一个，腿部 4 个就接近或超过 3000 元；还要自己做机械和建模"],
+ ["继续改 Mini（舵机换小电机）","成本最低","小云台电机力矩可能不够，机械改动大，不推荐"]
+];
+document.getElementById('hwRows').innerHTML=hw.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('');
+
+document.querySelectorAll('.cp').forEach(btn=>btn.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById(btn.dataset.copy).textContent);btn.textContent='已复制'}catch(e){btn.textContent='请手动选中复制'}setTimeout(()=>btn.textContent='复制',1800)}));
+}
+</script>
+</body>
+</html>
