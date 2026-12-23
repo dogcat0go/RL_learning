@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>从 LQR 到 Bellman 方程</title>
+<meta name="claude:search" content="强化学习入门第 1 周中文讲义，用 LQR 和 Riccati 方程的控制语言讲解 MDP、价值函数、Q 函数和 Bellman 方程。包含 LQR 与 RL 概念对照表、折扣因子 gamma 的分析、一段可运行的 Python 值迭代练习和带答案的自测题。白底学术插图风格，红蓝两色区分控制与强化学习两边。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&family=Noto+Serif+SC:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaef);--mute:light-dark(#555b66,#a3a9b5);--line:light-dark(#dfe2e8,#2a2f39);--soft:light-dark(#f5f6f8,#171b22);--c:light-dark(#c1121f,#ff6670);--p:light-dark(#0b4f8a,#6cb2ee);--cs:light-dark(#fbe9ea,#3a1519);--ps:light-dark(#e6f0f8,#12283d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.75 Literata,"Noto Serif SC","Songti SC",serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.w{max-width:1240px;margin:0 auto}.t{max-width:760px}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.08;margin:0 0 14px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.2;margin:0 0 18px;font-weight:700}
+h3{font-size:19px;margin:28px 0 8px}
+p{margin:0 0 14px}a{color:var(--p)}
+.c{color:var(--c)}.p{color:var(--p)}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding-block:4px}
+.note{border-left:3px solid var(--p);background:var(--ps);padding:12px 16px;margin:18px 0;border-radius:0 6px 6px 0}
+.warn{border-left-color:var(--c);background:var(--cs)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:6.5em!important;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{border-bottom:1px solid var(--line)}
+.kick{color:var(--mute);font-size:15px;margin-bottom:10px}
+.lead{font-size:19px;max-width:820px}
+.plate{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:18px;align-items:stretch;margin-top:30px}
+.pan{border-radius:10px;padding:20px 22px;font-size:18px}
+.pan.l{background:var(--cs)}.pan.r{background:var(--ps)}
+.pan h4{margin:0 0 6px;font-size:16px}
+.pan.l h4{color:var(--c)}.pan.r h4{color:var(--p)}
+.eq{color:var(--mute);align-self:center;font-size:28px;text-align:center}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin-top:10px}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.k1{color:var(--c);font-weight:600}.k2{color:var(--p);font-weight:600}.k3{color:#8a5a00;font-weight:600}
+:root[data-theme=dark] .k3{color:#f0b54a}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .k3{color:#f0b54a}}
+.u1{border-bottom:2px solid var(--c)}.u2{border-bottom:2px solid var(--p)}.u3{border-bottom:2px solid #c48a1c}
+@media(max-width:760px){.plate{grid-template-columns:1fr}.eq{transform:rotate(90deg)}}
+nav.scroll{display:flex;gap:6px;white-space:nowrap;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);font-size:14px;padding:8px 12px;border-radius:20px;background:var(--soft)}
+nav.scroll a:focus-visible{outline:2px solid var(--p)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+</style>
+<header class="band hero"><div class="w">
+  <div class="kick">双轮足 RL 自学 · 第 1 周讲义</div>
+  <h1>从 LQR 到 Bellman 方程</h1>
+  <p class="lead">一句话结论：<b>你早就会解 Bellman 方程了。</b>Riccati 方程，就是 Bellman 方程在"线性模型 + 二次代价"这个特例下的解析解。强化学习做的是同一件事，只不过模型未知、系统非线性、还有接触，只能靠采样加神经网络去近似。</p>
+  <div class="plate">
+    <div class="pan l">
+      <h4>控制这边：LQR 的动态规划</h4>
+      $$\htmlClass{u2}{x^\top P x} = \min_u\Big[\,\htmlClass{u1}{x^\top Q x + u^\top R u}\;+\;\htmlClass{u3}{(Ax+Bu)^\top P (Ax+Bu)}\,\Big]$$
+    </div>
+    <div class="eq">≡</div>
+    <div class="pan r">
+      <h4>RL 这边：Bellman 最优方程</h4>
+      $$\htmlClass{u2}{V^*(s)} = \max_a\Big[\,\htmlClass{u1}{r(s,a)}\;+\;\gamma\,\htmlClass{u3}{\mathbb{E}\big[V^*(s')\big]}\,\Big]$$
+    </div>
+  </div>
+  <div class="legend">
+    <span><b class="k2">蓝线</b>从这里出发，往后总共能拿多少（价值）</span>
+    <span><b class="k1">红线</b>这一步马上付出的代价 / 拿到的奖励</span>
+    <span><b class="k3">黄线</b>走到下一个状态后，剩下还能拿多少</span>
+  </div>
+</div></header>
+
+<nav class="scroll" aria-label="章节">
+  <a href="#map">概念对照</a><a href="#dp">LQR 即动态规划</a><a href="#mdp">RL 的语言</a><a href="#qfun">LQR 的 Q 函数</a><a href="#gamma">折扣因子 γ</a><a href="#why">为什么不直接解 Riccati</a><a href="#reward">reward 与 Q/R</a><a href="#lab">练习</a><a href="#quiz">自测</a>
+</nav>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td:first-child{color:var(--c);font-weight:600}td:nth-child(2){color:var(--p);font-weight:600}
+</style>
+<section class="band" id="map"><div class="w">
+  <h2>先看对照表：每个 RL 概念，你都有一个熟悉的对应物</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>LQR / 控制</th><th>RL</th><th>大白话</th></tr></thead>
+    <tbody id="maprows"></tbody>
+  </table></div>
+  <p style="margin-top:16px;color:var(--mute);font-size:15px">注意符号方向：控制习惯<b>最小化代价</b>，RL 习惯<b>最大化奖励</b>。两边差一个负号，即 \(r=-(x^\top Qx+u^\top Ru)\)，对应 \(V_{\text{RL}}(x)=-x^\top Px\)。</p>
+</div></section>
+
+<section class="band" id="dp" style="background:var(--soft)"><div class="w t">
+  <h2>第一步：LQR 本来就是动态规划</h2>
+  <p>离散 LQR 的问题是：系统 \(x_{k+1}=Ax_k+Bu_k\)，要找一串控制 \(u_0,u_1,\dots\)，使总代价最小：</p>
+  $$J=\sum_{k=0}^{\infty}\big(x_k^\top Q x_k+u_k^\top R u_k\big)$$
+  <p>动态规划的思路是<b>别一次性优化整条轨迹，只想一步</b>。定义 \(V(x)\) 为"从状态 \(x\) 出发、以后一直按最优方式控制，总共还要付多少代价"（cost-to-go）。那么任何一步都满足：</p>
+  $$V(x)=\min_u\big[\underbrace{x^\top Qx+u^\top Ru}_{\text{这一步的代价}}+\underbrace{V(Ax+Bu)}_{\text{剩下的最优代价}}\big]$$
+  <p>这就是 Bellman 方程。LQR 的特殊之处在于，可以证明 \(V\) 恰好是二次型 \(V(x)=x^\top Px\)。把它代进去，对 \(u\) 求导令其为零：</p>
+  $$u^*=-\underbrace{(R+B^\top PB)^{-1}B^\top PA}_{K}\,x$$
+  <p>再把 \(u^*\) 代回，两边对比，就得到离散代数 Riccati 方程（DARE）：</p>
+  $$P=Q+A^\top PA-A^\top PB\,(R+B^\top PB)^{-1}B^\top PA$$
+  <div class="note"><b>关键认识：</b>你平时用 <code>scipy.linalg.solve_discrete_are</code> 或 MATLAB <code>dlqr</code> 求 K，本质上就是在解 Bellman 方程。只是因为 \(V\) 是二次型，整个无穷维的函数方程，压缩成了一个关于矩阵 \(P\) 的代数方程。</div>
+  <h3>值迭代 = Riccati 迭代</h3>
+  <p>如果不直接解 DARE，而是从 \(P_0=0\)（即 \(V\equiv 0\)）开始，反复把当前的 \(V\) 代进 Bellman 方程右边、算出新的 \(V\)，这个过程在 RL 里叫 <b>value iteration</b>，在控制里就是 <b>Riccati 差分方程往回递推</b>。它会收敛到同一个 \(P\)。后面的练习里你会亲手验证这一点。</p>
+</div></section>
+
+<section class="band" id="mdp"><div class="w t">
+  <h2>第二步：换成 RL 的语言</h2>
+  <p>RL 用 <b>MDP（Markov Decision Process）</b>来描述问题，包括五样东西：</p>
+  <ul>
+    <li><b>状态 \(s\)</b>：对应 \(x\)。在双轮足里，可以是机身姿态、角速度、关节角、轮速等。</li>
+    <li><b>动作 \(a\)</b>：对应 \(u\)。在 legged_gym 里，通常是关节的目标位置。</li>
+    <li><b>转移 \(P(s'\mid s,a)\)</b>：对应 \(Ax+Bu\)，但允许随机，而且 RL 算法<b>不需要知道它的公式</b>，只要能从仿真里采样就行。</li>
+    <li><b>奖励 \(r(s,a)\)</b>：对应 \(-(x^\top Qx+u^\top Ru)\)，但可以是任意形状。</li>
+    <li><b>折扣因子 \(\gamma\in[0,1)\)</b>：LQR 里通常没有，下面单独讲。</li>
+  </ul>
+  <p><b>策略 \(\pi(a\mid s)\)</b>：对应 \(u=-Kx\)。区别在于 RL 的策略一般是一个神经网络，而且训练时是<b>随机的</b>（输出一个高斯分布再采样），这样才能探索。</p>
+  <h3>回报和价值函数</h3>
+  <p>从时刻 \(t\) 起累计的折扣奖励，叫 <b>回报（return）</b>：</p>
+  $$G_t=r_t+\gamma r_{t+1}+\gamma^2 r_{t+2}+\cdots=\sum_{k=0}^{\infty}\gamma^k r_{t+k}$$
+  <p>两个价值函数：</p>
+  <ul>
+    <li>\(V^\pi(s)=\mathbb{E}_\pi[G_t\mid s_t=s]\)：从 \(s\) 出发、一直按 \(\pi\) 走，平均能拿多少。对应 \(-x^\top Px\)。</li>
+    <li>\(Q^\pi(s,a)=\mathbb{E}_\pi[G_t\mid s_t=s,a_t=a]\)：先在 \(s\) 做动作 \(a\)，之后再按 \(\pi\) 走，平均能拿多少。</li>
+  </ul>
+  <h3>两种 Bellman 方程</h3>
+  <p><b>期望方程</b>：评价一个<em>给定</em>的策略好不好，对应"已知 K，求闭环代价矩阵 P"（离散 Lyapunov 方程）：</p>
+  $$V^\pi(s)=\mathbb{E}_{a\sim\pi}\Big[r(s,a)+\gamma\,\mathbb{E}_{s'}\big[V^\pi(s')\big]\Big]$$
+  <p><b>最优方程</b>：找<em>最好</em>的策略，对应"求 DARE"：</p>
+  $$V^*(s)=\max_a\Big[r(s,a)+\gamma\,\mathbb{E}_{s'}\big[V^*(s')\big]\Big]$$
+  <div class="note">记住这个区别，因为 PPO 用的是<b>期望方程</b>。它的 Critic 只学"当前这个策略"的 \(V^\pi\)，不直接学 \(V^*\)；策略的改进交给 Actor 去做。这一点第 2、3 周会展开。</div>
+</div></section>
+
+<section class="band" id="qfun" style="background:var(--soft)"><div class="w t">
+  <h2>第三步：LQR 也有 Q 函数，这是通往 model-free 的桥</h2>
+  <div class="note warn">先避开一个命名冲突：下面的 \(Q(x,u)\) 是 <b>Q 函数</b>，\(Q\) 矩阵（状态权重）是另一个东西。</div>
+  <p>把 LQR 的 Bellman 方程里 "min 号里面的东西" 单独拿出来，就是 LQR 的 Q 函数（这里用代价的形式）：</p>
+  $$Q(x,u)=x^\top Qx+u^\top Ru+(Ax+Bu)^\top P(Ax+Bu)=\begin{bmatrix}x\\u\end{bmatrix}^{\!\top}\!\underbrace{\begin{bmatrix}Q+A^\top PA & A^\top PB\\ B^\top PA & R+B^\top PB\end{bmatrix}}_{H}\begin{bmatrix}x\\u\end{bmatrix}$$
+  <p>它是 \([x;u]\) 的二次型。对 \(u\) 求最小：</p>
+  $$u^*=-H_{uu}^{-1}H_{ux}\,x$$
+  <p>和前面的 \(K\) 完全一样。<b>妙处在于：</b>只要知道矩阵 \(H\)，就能直接算出 \(K\)，<b>完全不需要知道 \(A\) 和 \(B\)</b>。而 \(H\) 可以从采集到的 \((x,u,\text{代价},x')\) 数据里，用最小二乘拟合出来。这就是 1994 年 Bradtke 等人提出的 LQR Q-learning，是"不知道模型也能做最优控制"的最小可行例子。</p>
+  <p>深度 RL 把这个思路推广了：\(V\) 或 \(Q\) 不再假设是二次型，而是用神经网络表示；转移不再假设是线性的，而是从仿真里采样。</p>
+</div></section>
+
+<style>
+.bars{display:grid;gap:10px;margin:18px 0}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.bar .tr{background:var(--soft);border-radius:4px;height:26px;overflow:hidden}
+.bar .fl{background:var(--p);height:100%}
+.bar.hl .fl{background:var(--c)}
+.fig{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px;margin:20px 0}
+.big{font-size:40px;font-weight:700;line-height:1.1;color:var(--p)}
+.cap{color:var(--mute);font-size:14px}
+</style>
+<section class="band" id="gamma"><div class="w">
+  <div class="t">
+  <h2>折扣因子 γ：决定策略"往前看多远"</h2>
+  <p>RL 里的回报是带折扣的。直观上，\(\gamma\) 越小，策略越"短视"，越不在乎很久以后的事。经验上，有效时间范围大约是 \(1/(1-\gamma)\) 步。</p>
+  </div>
+  <div class="fig">
+    <div><div class="big">≈ 2 秒</div><div class="cap">legged_gym 默认 γ = 0.99，即往前看约 100 步；策略频率 50 Hz（每步 0.02 s），合起来约 2 秒</div></div>
+    <div><div class="big">√γ · A</div><div class="cap">带折扣的 LQR，完全等价于把 A、B 都乘以 √γ 后的无折扣 LQR</div></div>
+  </div>
+  <div class="t">
+  <h3>一个漂亮的等价关系</h3>
+  <p>带折扣的 LQR 代价是 \(\sum_k\gamma^k(x_k^\top Qx_k+u_k^\top Ru_k)\)。令 \(\tilde x_k=\gamma^{k/2}x_k\)、\(\tilde u_k=\gamma^{k/2}u_k\)，代价就变回无折扣形式，而动力学变成：</p>
+  $$\tilde x_{k+1}=\sqrt\gamma A\,\tilde x_k+\sqrt\gamma B\,\tilde u_k$$
+  <p>也就是说，<b>折扣等于让控制器以为系统"更稳定一点"</b>。下面是练习脚本对一个双积分器（dt = 0.02 s）算出来的结果，看 γ 变小时，最优增益怎么变：</p>
+  <div class="bars" id="gbars"></div>
+  <p class="cap">数据来自本页练习脚本的实际运行结果（Q = diag(10, 1)，R = 0.1）。条长为位置增益 K₁。</p>
+  <p>γ 越小，控制器越"懒"：它不愿意现在花控制量，去换远期才能拿到的收益，于是增益变小，闭环变慢（极点模从 0.947 升到 0.981）。</p>
+  <h3>放到你的 TWIP 上检验一下</h3>
+  <p>你之前推出 TWIP 的不稳定极点 \(p\approx15.2\ \text{rad/s}\)。在 50 Hz 下，离散特征值是 \(e^{15.2\times0.02}\approx1.355\)。乘上 \(\sqrt{0.99}\approx0.995\) 后约等于 1.348，<b>仍然大于 1</b>，所以折扣后的问题依然"看得见"这个不稳定性，最优策略一定会去镇定它。</p>
+  <p>反过来，如果把 γ 设得很小（比如 0.5），\(\sqrt{0.5}\times1.355\approx0.96&lt;1\)。这时在缩放后的系统里，"放任它倒下去"的折扣代价也是有限的，最优策略<b>可能根本不去镇定</b>。这就是为什么平衡类任务的 γ 不能设太小。</p>
+  <div class="note">实际的 legged_gym 里，摔倒还会触发 episode 终止（termination），从而拿不到之后的奖励，这是另一层"逼它别倒"的机制。但 γ 的上述直觉依然成立。</div>
+  </div>
+</div></section>
+
+<section class="band" id="why" style="background:var(--soft)"><div class="w">
+  <div class="t">
+  <h2>既然 Riccati 这么好用，RL 为什么不直接解它？</h2>
+  <p>因为 LQR 的几个前提，在双轮足上全都不成立：</p>
+  <ol>
+    <li><b>模型未知或不准</b>：你在 TWIP 上已经体会过，摩擦、deadzone、电流环偏置，很难写成准确的 A、B。</li>
+    <li><b>非线性</b>：腿的运动学、姿态大角度变化，线性化只在平衡点附近有效。</li>
+    <li><b>接触和混合动力学</b>：轮子打滑、腾空、落地，动力学会突然切换。</li>
+    <li><b>约束</b>：力矩饱和、关节限位。你在 TWIP 上算过，斜坡上瞬态就会饱和。</li>
+  </ol>
+  <p>这些问题一出现，\(V\) 就不再是二次型，也就没有 Riccati 这种解析解了。RL 的办法是：</p>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>控制里的做法</th><th>RL 里的对应</th><th>在 legged_gym 里是什么</th></tr></thead>
+    <tbody id="whyrows"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="reward"><div class="w t">
+  <h2>写 reward，就是在选 Q 和 R</h2>
+  <p>你在 TWIP 上用 Bryson's rule 选 Q/R：每一项的权重取"可接受最大偏差的平方的倒数"。RL 里写 reward 本质是同一件事，只是自由度大得多：</p>
+  <ul>
+    <li><b>跟踪项</b>（比如跟踪速度指令）：对应 \(x^\top Qx\) 里"想让它为零的误差"。legged_gym 常用 \(\exp(-\text{误差}^2/\sigma)\) 的形式，而不是纯二次，因为它有界，不会因为一次大误差就让奖励爆掉。</li>
+    <li><b>正则项</b>（力矩、动作变化率、关节加速度）：对应 \(u^\top Ru\)，防止策略学出抖动、费电、伤电机的动作。</li>
+    <li><b>惩罚项</b>（摔倒、碰撞、关节超限）：LQR 里没有直接对应，相当于约束的软化版本。</li>
+  </ul>
+  <div class="note">读商家代码时留意两个细节：一是 legged_gym 会把每个 reward 的 scale 再乘上 dt，所以配置文件里看到的数值不是最终权重；二是配置里有 <code>only_positive_rewards</code> 选项，会把每步总奖励截断在 0 以上。这两个都会影响你对"权重该调多大"的判断。</div>
+  <p>和 Bryson's rule 一样，调 reward 时最重要的直觉是<b>各项之间的相对大小</b>，而不是绝对值。</p>
+</div></section>
+
+<style>
+.codebox{position:relative;margin:18px 0}
+.codebox pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:18px;font-size:14px;line-height:1.55;margin:0}
+.cp{position:absolute;top:8px;right:8px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:15px Literata,"Noto Serif SC",serif;cursor:pointer}
+.cp:focus-visible{outline:2px solid var(--p)}
+.out{background:var(--ps);border-radius:8px;padding:14px 18px;font-size:14px;line-height:1.6}
+</style>
+<section class="band" id="lab" style="background:var(--soft)"><div class="w t">
+  <h2>练习：亲手验证"值迭代 = Riccati"</h2>
+  <p>只需要 numpy 和 scipy，现在的虚拟机就能跑，不需要 GPU。系统是一个双积分器（位置和速度），dt 设为 0.02 s，和 legged_gym 的策略频率一致。</p>
+  <div class="codebox"><button class="cp" id="copy" type="button">复制</button><pre><code id="code">import numpy as np
+from scipy.linalg import solve_discrete_are
+
+dt = 0.02                                   # 50 Hz, 和 legged_gym 的策略频率一样
+A = np.array([[1, dt], [0, 1]])             # 双积分器: 位置 + 速度
+B = np.array([[0], [dt]])
+Q = np.diag([10.0, 1.0])                    # 状态代价
+R = np.array([[0.1]])                       # 控制代价
+
+# 1) 标准答案: 直接解离散 Riccati 方程
+P_dare = solve_discrete_are(A, B, Q, R)
+
+# 2) 值迭代 = 反复套 Bellman 方程, 从 V(x)=0 (P=0) 开始
+def value_iteration(A, B, Q, R, tol=1e-10, max_iter=100000):
+    P = np.zeros_like(A)
+    for i in range(max_iter):
+        K = np.linalg.solve(R + B.T @ P @ B, B.T @ P @ A)   # 贪心策略 u = -Kx
+        P_new = Q + A.T @ P @ (A - B @ K)                  # Bellman 回代
+        if np.max(np.abs(P_new - P)) &lt; tol:
+            return P_new, K, i
+        P = P_new
+    return P, K, max_iter
+
+P_vi, K_vi, n = value_iteration(A, B, Q, R)
+print(f"值迭代 {n} 次收敛, 与 DARE 一致: {np.allclose(P_vi, P_dare, rtol=1e-6)}")
+print("K =", K_vi.round(3))
+
+# 3) 折扣 gamma: 等价于把 A, B 都乘 sqrt(gamma)
+for g in [1.0, 0.99, 0.9]:
+    s = np.sqrt(g)
+    P_g, K_g, _ = value_iteration(s * A, s * B, Q, R)
+    poles = np.abs(np.linalg.eigvals(A - B @ K_g))
+    print(f"gamma={g:&lt;5} K={K_g.round(2)}  闭环极点模={poles.round(4)}")</code></pre></div>
+  <p>应该看到的输出：</p>
+  <pre class="out">值迭代 255 次收敛, 与 DARE 一致: True
+K = [[9.467 5.377]]
+gamma=1.0   K=[[9.47 5.38]]  闭环极点模=[0.9467 0.9467]
+gamma=0.99  K=[[8.25 4.9 ]]  闭环极点模=[0.9514 0.9514]
+gamma=0.9   K=[[2.19 1.94]]  闭环极点模=[0.9808 0.9808]</pre>
+  <h3>进阶小作业（可选）</h3>
+  <ol>
+    <li><b>换成 TWIP</b>：把 A、B 换成你 TWIP 线性化模型离散化后的矩阵，看 γ 从 0.99 降到 0.5 时，闭环极点模什么时候超过 1，验证上面那节的推论。</li>
+    <li><b>model-free 版本</b>：不用 A、B，而是随机给一些 u、仿真出 (x, u, 代价, x′) 数据，用最小二乘拟合 Q 函数的矩阵 H，再用 \(K=H_{uu}^{-1}H_{ux}\) 算增益，和 DARE 的结果比较。这一步做出来，就真正理解了"不需要模型"是什么意思。</li>
+  </ol>
+</div></section>
+
+<style>
+details{border-bottom:1px solid var(--line);padding:14px 0}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+summary:focus-visible{outline:2px solid var(--p)}
+details div{padding-top:8px;color:var(--ink)}
+.next{background:var(--p);color:#fff}
+.next h2,.next p{color:#fff}
+:root[data-theme=dark] .next{background:#12283d}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .next{background:#12283d}}
+</style>
+<section class="band" id="quiz"><div class="w t">
+  <h2>自测：答得出来，这周就算过了</h2>
+  <div id="qs"></div>
+</div></section>
+
+<section class="band next"><div class="w t">
+  <h2>下周：策略梯度和 Actor-Critic</h2>
+  <p>这周的方法（值迭代、Riccati、拟合 H）都是先学"价值"，再从价值里推出"策略"。下周换个思路：直接对策略的参数求梯度，让好动作的概率变大。你会看到 Critic 正是这周的 \(V^\pi\)，而 advantage \(A=Q-V\) 就是"这个动作比平均好多少"。</p>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+{
+const map=[
+ ["状态 x","状态 s（state）","机器人此刻的样子"],
+ ["控制量 u","动作 a（action）","这一步要输出什么"],
+ ["x′ = Ax + Bu","转移 P(s′|s,a)","做完动作后会变成什么样；RL 不需要知道公式"],
+ ["代价 xᵀQx + uᵀRu","奖励 r(s,a) 的负数","这一步好不好"],
+ ["反馈律 u = −Kx","策略 π(a|s)","看到状态后怎么出动作"],
+ ["cost-to-go xᵀPx","价值函数 V(s)","从这里出发，往后总共值多少"],
+ ["Riccati 方程","Bellman 最优方程","价值函数满足的自洽关系"],
+ ["Riccati 往回递推","值迭代（value iteration）","反复套 Bellman 方程直到收敛"],
+ ["Q 矩阵、R 矩阵的选择","reward 设计","告诉系统你在乎什么"],
+ ["（通常没有）","折扣因子 γ","往前看多远"]
+];
+const why=[
+ ["V(x) = xᵀPx 二次型","用神经网络表示 V(s)","PPO 的 Critic"],
+ ["u = −Kx 线性反馈","用神经网络表示 π(a|s)","PPO 的 Actor（一个 MLP）"],
+ ["用 A、B 算期望","从仿真里采样估计期望","几千个并行环境一起采样"],
+ ["值迭代 / Riccati 递推","策略评估 + 策略改进交替进行","PPO 每轮：采样 → 更新 Critic → 更新 Actor"],
+ ["Hewer / Kleinman 算法（策略迭代）","策略迭代的近似版本","PPO 本质上就是一种近似策略迭代"]
+];
+const qs=[
+ ["为什么说 Riccati 方程是 Bellman 方程的特例？","在线性动力学加二次代价下，价值函数恰好是二次型 V(x)=xᵀPx。把它代进 Bellman 方程、对 u 求最小，整个函数方程就压缩成了关于矩阵 P 的代数方程，也就是 DARE。"],
+ ["Bellman 期望方程和最优方程的区别是什么？PPO 的 Critic 学的是哪一个？","期望方程评价一个给定的策略（对应已知 K 求 P 的 Lyapunov 方程）；最优方程直接找最优策略（对应 DARE）。PPO 的 Critic 学的是当前策略的 V^π，用的是期望方程。"],
+ ["γ = 0.99、策略频率 50 Hz 时，策略大概往前看多久？","有效时间范围约 1/(1−γ) = 100 步，每步 0.02 s，大约 2 秒。"],
+ ["为什么 γ 太小时，平衡类任务可能学不会？","带折扣的问题等价于把 A 乘以 √γ。如果 √γ 乘以不稳定特征值小于 1，在缩放后的系统里放任系统发散的折扣代价是有限的，最优策略可能就不去镇定它。"],
+ ["LQR 的 Q 函数为什么是通往 model-free 的桥？","Q(x,u) 是 [x;u] 的二次型 H，而最优增益只依赖 H（K = H_uu⁻¹H_ux），不依赖 A、B。H 可以从数据里用最小二乘拟合出来，所以不知道模型也能求出最优控制。"]
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rows=a=>a.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('');
+document.getElementById('maprows').innerHTML=rows(map);
+document.getElementById('whyrows').innerHTML=rows(why);
+document.getElementById('qs').innerHTML=qs.map(([q,a])=>'<details><summary>'+esc(q)+'</summary><div>'+esc(a)+'</div></details>').join('');
+const g=[["γ = 1.0",9.47,0.9467],["γ = 0.99",8.25,0.9514],["γ = 0.9",2.19,0.9808]];
+document.getElementById('gbars').innerHTML=g.map(([l,k,p],i)=>'<div class="bar'+(i==2?' hl':'')+'"><span>'+l+'</span><div class="tr"><div class="fl" style="width:'+(k/9.47*100)+'%"></div></div><span>K₁ = '+k+'，极点 '+p+'</span></div>').join('');
+const btn=document.getElementById('copy');
+btn.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('code').textContent);btn.textContent='已复制'}catch(e){btn.textContent='请手动选中复制'}setTimeout(()=>btn.textContent='复制',1800)});
+if(window.renderMathInElement){renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],trust:true,strict:false,throwOnError:false});}
+}
+</script>
+</body>
+</html>
