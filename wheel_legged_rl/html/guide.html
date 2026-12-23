@@ -227,7 +227,7 @@ mjlab 版本：
     <li><b>mjlab 还在快速迭代</b>。遇到 API 变动时，以你装的版本的文档和源码为准。每个实验分支记下当时的 mjlab 版本号。</li>
     <li><b>训练放后台，时间用来读代码</b>。每天 2 小时里，启动训练后不要盯着曲线等，去读下一个要改的配置，或者整理上一个实验的记录。</li>
   </ul>
-  <div class="note">下一步：从阶段 A 的第 1 周讲义开始，同时用 <code>--agent zero</code> 和 <code>--agent random</code> 把 Upkie 跑起来。这两个不需要训练，能马上看到机器人在不同 action 下的反应。</div>
+  <div class="note">下一步：从阶段 A 的<a href="week01_lqr_to_bellman.html">第 1 周讲义</a>开始，同时用 <code>--agent zero</code> 和 <code>--agent random</code> 把 Upkie 跑起来。这两个不需要训练，能马上看到机器人在不同 action 下的反应。</div>
 </div></section>
 
 <script>
@@ -255,7 +255,7 @@ document.getElementById('roleRows').innerHTML=roles.map(r=>'<tr'+(r[4]?' class="
 
 const stages=[
  {n:"阶段 A",t:"打地基",w:"第 1–3 周",
-  d:["第 1 周：讲义《从 LQR 到 Bellman 方程》，跑完里面的值迭代练习。","第 2 周：策略梯度、Actor-Critic、advantage、GAE。","第 3 周：PPO。对照 rsl_rl 的 <code>ppo.py</code>，把每个超参数找到它在代码里的位置。","工具链：用 <code>uv run play Mjlab-Velocity-Upkie --agent zero</code> 和 <code>--agent random</code> 先跑起来，看机器人在零动作和随机动作下的样子。"],
+  d:["第 1 周：讲义<a href=\"week01_lqr_to_bellman.html\">《从 LQR 到 Bellman 方程》</a>，跑完里面的值迭代练习。","第 2 周：讲义<a href=\"week02_policy_gradient_actor_critic.html\">《策略梯度与 Actor-Critic》</a>：advantage、GAE，跑完里面的梯度噪声对比练习。","第 3 周：PPO。对照 rsl_rl 的 <code>ppo.py</code>，把每个超参数找到它在代码里的位置。","工具链：用 <code>uv run play Mjlab-Velocity-Upkie --agent zero</code> 和 <code>--agent random</code> 先跑起来，看机器人在零动作和随机动作下的样子。"],
   p:"能用自己的话讲清楚：PPO 每一轮在做什么，Critic 学的是什么，clip 防止的是什么。"},
  {n:"阶段 B",t:"跑通轮足",w:"第 4 周",
   d:["play 预训练模型：<code>--checkpoint-file logs/rsl_rl/upkie_velocity/bests/default.pt</code>。","用 <code>uv run python sim.py</code> 键盘遥控，并用鼠标推它，感受一个好策略长什么样。","自己从头训练：<code>uv run train Mjlab-Velocity-Upkie --env.scene.num-envs 2048</code>。","打开 TensorBoard，认识总 reward、episode 长度、每个 reward 分项的曲线。"],
