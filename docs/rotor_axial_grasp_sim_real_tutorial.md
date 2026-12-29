@@ -3,6 +3,7 @@
 > 目标：机械臂 + 灵巧手沿转子的一根指定轴完成抓取。当前姿态抓不到时，先把转子调整到可抓方向，再抓。
 > 同一套状态机、同一套接口，先在仿真跑通，再切到真机。
 > 前置阅读：`arm_12week_sorting_demo_plan.md`（MoveIt2 / 6D 姿态 / 分拣状态机），灵巧手接入见 `dual_arm_weekly_learning_plan.md` 的 W25–W26。
+> 模块、接口、配置和目录框架见 `rotor_axial_grasp_project_framework.md`。
 
 ---
 

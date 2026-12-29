@@ -4,6 +4,7 @@
 > 目标收窄为：**单臂、位置控制、MoveIt2 规划、相机 + 6D 姿态驱动的分拣 / 演示级 pick-and-place**。
 > 不做力控、辨识、自写规划器、学习策略；这些在 3 个月后按公司方向从 52 周计划 P2 续接。
 > 转子轴向抓取、抓前调整、仿真到实机流程见 `rotor_axial_grasp_sim_real_tutorial.md`。
+> 对应的项目框架、模块和配置见 `rotor_axial_grasp_project_framework.md`。
 
 ---
 
